@@ -49,7 +49,10 @@ BIN_SOURCES += \
 # This needs mrbuild >= 1.20
 $(eval $(call MRBUILD_ADD_LIBRARY, libGL_image_display_fltk,Fl_Gl_Image_Widget.cc))
 
-LIB_TARGET_SO_FULL_FLTK := libGL_image_display_fltk.$(SO).$(ABI_VERSION).$(TAIL_VERSION)
+# mrbuild >= 1.22 names macOS libraries libxxx.ABI.TAIL.dylib, and provides
+# MRBUILD_LIBSO_FULL to get the name. Older mrbuild doesn't have it, and uses
+# libxxx.$(SO).ABI.TAIL everywhere
+LIB_TARGET_SO_FULL_FLTK := $(or $(call MRBUILD_LIBSO_FULL,libGL_image_display_fltk),libGL_image_display_fltk.$(SO).$(ABI_VERSION).$(TAIL_VERSION))
 
 $(LIB_TARGET_SO_FULL_FLTK): lib$(PROJECT_NAME).$(SO)
 $(LIB_TARGET_SO_FULL_FLTK): LDLIBS += -lfltk_gl -lfltk $(if $(COND_DARWIN),,-lX11)
