@@ -1,13 +1,24 @@
 include choose_mrbuild.mk
 include $(MRBUILD_MK)/Makefile.common.header
 
+# If true, we compile stb_image into GL_image_display.o. If false, we link to an
+# external libstb.so. We default to building it ourselves on macos and using the
+# library otherwise. "0" or undefined means "false"; everything else means
+# "true". This is the same option that mrcal has
+USE_LOCAL_STB_IMPLEMENTATION ?= $(COND_DARWIN)
+#
+# "override" so that "make USE_LOCAL_STB_IMPLEMENTATION=0" works too
+ifeq ($(strip $(USE_LOCAL_STB_IMPLEMENTATION)),0)
+  override USE_LOCAL_STB_IMPLEMENTATION :=
+endif
+
 PROJECT_NAME := GL_image_display
 ABI_VERSION  := 0
 TAIL_VERSION := 1
 
 LDLIBS += \
   $(if $(COND_DARWIN),-framework OpenGL -lepoxy -framework GLUT,-lGLU -lGL -lepoxy -lglut) \
-  -lstb \
+  $(if $(USE_LOCAL_STB_IMPLEMENTATION),,-lstb) \
   -lm \
   -pthread
 
@@ -16,6 +27,13 @@ CCXXFLAGS += -Wno-missing-field-initializers -Wno-unused-parameter
 
 ################# library ###############
 LIB_SOURCES := GL_image_display.c
+ifneq ($(USE_LOCAL_STB_IMPLEMENTATION),)
+# STB_IMAGE_STATIC makes the stbi_...() functions static, so
+# libGL_image_display doesn't export them. Other libraries in the same process
+# (libmrcal, for instance) might have their own copy of stb_image. We don't call
+# most of these static functions, so I silence the unused-function warnings
+GL_image_display.o: CFLAGS += -DSTB_IMAGE_IMPLEMENTATION=1 -DSTB_IMAGE_STATIC=1 -Wno-unused-function
+endif
 GL_image_display.o: $(foreach w,image line,$(foreach t,vertex geometry fragment,$w.$t.glsl.h))
 
 %.glsl.h: %.glsl
