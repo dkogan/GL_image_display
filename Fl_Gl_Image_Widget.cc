@@ -190,7 +190,15 @@ Fl_Gl_Image_Widget::Fl_Gl_Image_Widget(int x, int y, int w, int h,
       bug report would be a good thing to do later
     */
     const int m =
+#if defined __APPLE__
+        // macOS gives us a legacy OpenGL 2.1 context unless we ask for
+        // FL_OPENGL3, and that context can't compile our "#version 330"
+        // shaders. The i915 issue above is a Linux issue, so I ask for
+        // FL_OPENGL3 on macOS only
+        FL_OPENGL3 |
+#else
         // FL_OPENGL3 |
+#endif
         FL_RGB    |
         (double_buffered ? FL_DOUBLE : 0);
 
