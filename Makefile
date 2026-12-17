@@ -34,7 +34,7 @@ $(eval $(call MRBUILD_ADD_LIBRARY, libGL_image_display_fltk,Fl_Gl_Image_Widget.c
 LIB_TARGET_SO_FULL_FLTK := libGL_image_display_fltk.$(SO).$(ABI_VERSION).$(TAIL_VERSION)
 
 $(LIB_TARGET_SO_FULL_FLTK): lib$(PROJECT_NAME).$(SO)
-$(LIB_TARGET_SO_FULL_FLTK): LDLIBS += -lfltk_gl -lfltk -lX11
+$(LIB_TARGET_SO_FULL_FLTK): LDLIBS += -lfltk_gl -lfltk $(if $(COND_DARWIN),,-lX11)
 
 ############### FLTK test application ############
 BIN_SOURCES += \
@@ -43,7 +43,7 @@ CXXFLAGS_FLTK := $(shell fltk-config --use-images --cxxflags)
 CXXFLAGS += $(CXXFLAGS_FLTK)
 
 GL_image_display-test-fltk: $(LIB_TARGET_SO_FULL_FLTK)
-GL_image_display-test-fltk: LDLIBS += -lfltk_gl -lfltk -lX11
+GL_image_display-test-fltk: LDLIBS += -lfltk_gl -lfltk $(if $(COND_DARWIN),,-lX11)
 
 ############### FLTK widget Python wrapper ############
 install all: Fl_Gl_Image_Widget.py _Fl_Gl_Image_Widget$(PY_EXT_SUFFIX)
