@@ -896,10 +896,11 @@ bool GL_image_display_redraw(GL_image_display_context_t* ctx)
         assert_opengl();
         glBindTexture( GL_TEXTURE_2D, ctx->texture_ID);
         assert_opengl();
-        glDrawElements(GL_TRIANGLES,
-                       2*3,
-                       GL_UNSIGNED_BYTE,
-                       ((uint8_t[]){0,1,2,  2,1,3}));
+        // The 4 vertices are (0,0) (1,0) (0,1) (1,1). As a strip, these
+        // produce the triangles (0,1,2) and (2,1,3). Client-side index arrays
+        // are not allowed in core-profile OpenGL, so I don't use glDrawElements()
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        assert_opengl();
     }
 
     ///////////// Render the overlaid lines
@@ -913,17 +914,12 @@ bool GL_image_display_redraw(GL_image_display_context_t* ctx)
             const GL_image_display_line_segments_nopoints_t* set =
                 &ctx->line_segment_sets[iset];
 
-            uint16_t indices[set->Nsegments*2];
-            for(int i=0; i<set->Nsegments*2; i++)
-                indices[i] = i+ipoint0;
-
             set_uniform_3f(ctx, line_color_rgb,
                            set->color_rgb[0], set->color_rgb[1], set->color_rgb[2]);
 
-            glDrawElements(GL_LINES,
-                           set->Nsegments*2,
-                           GL_UNSIGNED_SHORT,
-                           indices);
+            // The vertices of this set are contiguous in the VBO
+            glDrawArrays(GL_LINES, ipoint0, set->Nsegments*2);
+            assert_opengl();
             ipoint0 += set->Nsegments*2;
         }
     }
