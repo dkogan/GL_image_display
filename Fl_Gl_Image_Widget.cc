@@ -477,8 +477,6 @@ bool Fl_Gl_Image_Widget::update_image2(int decimation_level,
                                        int         image_bpp,
                                        int         image_pitch)
 {
-    make_current();
-
     if(!m_ctx.did_init)
     {
         // If the GL context wasn't inited yet, I must init it first. BUT in
@@ -512,6 +510,9 @@ bool Fl_Gl_Image_Widget::update_image2(int decimation_level,
         }
         return true;
     }
+
+    make_current();
+
     // have new image to ingest
     if( !GL_image_display_update_image2(&m_ctx,
                                         decimation_level,
@@ -582,8 +583,6 @@ bool Fl_Gl_Image_Widget::map_pixel_image_from_viewport(double* xout, double* you
 bool Fl_Gl_Image_Widget::set_lines(const GL_image_display_line_segments_t* line_segment_sets,
                                    int Nline_segment_sets)
 {
-    make_current();
-
     if(!m_ctx.did_init)
     {
         // Need to save the inputs, and do this later. See docs for
@@ -596,6 +595,8 @@ bool Fl_Gl_Image_Widget::set_lines(const GL_image_display_line_segments_t* line_
         }
         return true;
     }
+
+    make_current();
 
     bool result =
         GL_image_display_set_lines(&m_ctx,
