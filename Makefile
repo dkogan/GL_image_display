@@ -17,7 +17,7 @@ ABI_VERSION  := 0
 TAIL_VERSION := 1
 
 LDLIBS += \
-  $(if $(COND_DARWIN),-framework OpenGL -lepoxy -framework GLUT,-lGLU -lGL -lepoxy -lglut) \
+  $(if $(COND_DARWIN),-framework OpenGL -lepoxy -framework GLUT,-lGL -lepoxy -lglut) \
   $(if $(USE_LOCAL_STB_IMPLEMENTATION),,-lstb) \
   -lm \
   -pthread
