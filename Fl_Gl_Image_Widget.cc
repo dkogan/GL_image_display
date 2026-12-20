@@ -3,6 +3,7 @@
 #include "util.h"
 
 #include <FL/Fl.H>
+#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
