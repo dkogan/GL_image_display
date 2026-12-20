@@ -105,14 +105,13 @@ bool Fl_Gl_Image_Widget::DeferredInitCache::save_set_lines
 
     line_segment_sets =
         (GL_image_display_line_segments_t*)
-        malloc(Nline_segment_sets * sizeof(line_segment_sets[0]));
+        calloc(_Nline_segment_sets, sizeof(line_segment_sets[0]));
     if(line_segment_sets == NULL)
     {
-        MSG("malloc() failed");
+        MSG("calloc() failed");
         dealloc_set_lines();
         return false;
     }
-    memset((void*)line_segment_sets,0,Nline_segment_sets * sizeof(line_segment_sets[0]));
     Nline_segment_sets = _Nline_segment_sets;
 
     for(int i=0; i<Nline_segment_sets; i++)
