@@ -100,6 +100,14 @@ bool GL_image_display_init( // output
 
         ctx->glut_window = glutCreateWindow("GL_image_display");
 
+        // freeglut >= 3.8 calls glGetString(GL_EXTENSIONS) in
+        // glutCreateWindow(). That's invalid in the core-profile context we
+        // asked for, so it leaves a GL_INVALID_ENUM behind, and the
+        // assert_opengl() checks below would fail on it. Discard any errors
+        // freeglut left
+        while(glGetError() != GL_NO_ERROR)
+            ;
+
         const char* version = (const char*)glGetString(GL_VERSION);
 
         // MSG("glGetString(GL_VERSION) says we're using GL %s", version);
