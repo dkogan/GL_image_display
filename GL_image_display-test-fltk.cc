@@ -1,15 +1,26 @@
 // This is the C++ Fl_Gl_Image_Widget FLTK widget sample program. The Python
 // test program is separate, and lives in GL_image_display-test-fltk.py
+//
+// Interactive: GL_image_display-test-fltk image0 image1 image2 image3
+// Self-test:   GL_image_display-test-fltk --check
+//
+// The self-test renders known images into the same window, reads the
+// framebuffer back and checks pixel values (see selftest.h). It exits
+// nonzero on any failure. "make test" runs it.
+// The self-test written by Claude
+
+// selftest.h includes epoxy, which must come before FLTK's GL headers
+extern "C"
+{
+#include "selftest.h"
+#include "util.h"
+}
 
 #include <FL/Fl.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Output.H>
 #include <math.h>
-
-extern "C"
-{
-#include "util.h"
-}
+#include <string.h>
 
 #include "Fl_Gl_Image_Widget.hh"
 
@@ -37,9 +48,35 @@ void update_status(double image_pixel_x,
 class Fl_Gl_Image_Widget_Derived : public Fl_Gl_Image_Widget
 {
 public:
+    // Used by the self-test only: if selftest_capture is set, the next draw()
+    // reads back the rendered frame into selftest_rgb, and clears the flag
+    bool     selftest_capture = false;
+    uint8_t* selftest_rgb     = NULL;
+    int      selftest_w       = 0;
+    int      selftest_h       = 0;
+    int      selftest_gl_errors = 0;
+
     Fl_Gl_Image_Widget_Derived(int x, int y, int w, int h, bool double_buffered) :
         Fl_Gl_Image_Widget(x,y,w,h, double_buffered)
     {}
+
+    void draw(void)
+    {
+        Fl_Gl_Image_Widget::draw();
+
+        if(!selftest_capture || !m_ctx.did_init)
+            return;
+
+        // Still inside draw(), so the buffer swap hasn't happened yet: the
+        // frame we just rendered is what glReadPixels() sees
+        selftest_gl_errors += selftest_drain_gl_errors("draw()");
+        free(selftest_rgb);
+        selftest_w   = pixel_w();
+        selftest_h   = pixel_h();
+        selftest_rgb = selftest_readback(selftest_w, selftest_h);
+        selftest_gl_errors += selftest_drain_gl_errors("glReadPixels");
+        selftest_capture = false;
+    }
 
 
     /* These override the pan/zoom commands to pan/zoom all the widgets together
@@ -305,18 +342,9 @@ void update_status(double image_pixel_x,
 #undef append
 }
 
-int main(int argc, char** argv)
+static
+void make_window(bool double_buffered)
 {
-    if(argc != 5)
-    {
-        MSG("ERROR: Need 4 images on the commandline");
-        return 1;
-    }
-
-    g_images = (const char*const*)&argv[1];
-
-    Fl::lock();
-
     g_window = new Fl_Double_Window( WINDOW_W, WINDOW_H, "OpenGL image visualizer" );
 
     Fl_Group* images = new Fl_Group(0,0,WINDOW_W,WINDOW_H-STATUS_H);
@@ -325,7 +353,6 @@ int main(int argc, char** argv)
         int h = (WINDOW_H - STATUS_H)/2;
         int y = 0;
 
-        bool double_buffered = true;
         g_gl_widgets[0] = new Fl_Gl_Image_Widget_Derived(0, y,
                                                          w, h,
                                                          double_buffered);
@@ -351,6 +378,192 @@ int main(int argc, char** argv)
 
     g_window->resizable(images);
     g_window->end();
+}
+
+/////////////////////////// self-test ///////////////////////////
+
+// Draws all the widgets, capturing their frames. Returns true if they all drew
+static
+bool selftest_render_all(void)
+{
+    for(Fl_Gl_Image_Widget_Derived* w : g_gl_widgets)
+    {
+        w->selftest_capture = true;
+        w->redraw();
+    }
+
+    for(int i=0; i<200; i++)
+    {
+        bool pending = false;
+        for(Fl_Gl_Image_Widget_Derived* w : g_gl_widgets)
+            pending = pending || w->selftest_capture;
+        if(!pending)
+            return true;
+        Fl::wait(0.01);
+    }
+    return false;
+}
+
+// Each widget shows a different case, so that all of them are tested in one
+// pass through the event loop
+static const struct
+{
+    selftest_frame_t frame;
+    const char*      name;
+} g_selftest_cases[4] = {
+    { FRAME_NORMAL,  "widget 0: normal"  },
+    { FRAME_FLIPPED, "widget 1: flipped" },
+    { FRAME_ZOOMED,  "widget 2: zoomed"  },
+    { FRAME_NORMAL,  "widget 3: normal"  } };
+
+static
+int selftest_run(bool double_buffered)
+{
+    printf("--- double_buffered=%d ---\n", (int)double_buffered);
+
+    make_window(double_buffered);
+
+    uint8_t image[SELFTEST_IMAGE_N*SELFTEST_IMAGE_N*3];
+    selftest_make_image(image);
+
+    const float line_points[] = { SELFTEST_LINE_X0, SELFTEST_LINE_Y,
+                                  SELFTEST_LINE_X1, SELFTEST_LINE_Y };
+    const GL_image_display_line_segments_t line =
+        { .segments = {.Nsegments = 1, .color_rgb = {1.f,0.f,0.f}},
+          .points   = line_points };
+
+    // update_image() and set_lines() before show() are deferred until the GL
+    // context exists. That's a code path worth testing
+    for(int i=0; i<4; i++)
+        if(!g_gl_widgets[i]->update_image2(0, false,false, NULL, (const char*)image,
+                                           SELFTEST_IMAGE_N,SELFTEST_IMAGE_N, 24, 0) ||
+           !g_gl_widgets[i]->set_lines(&line, 1))
+        {
+            MSG("FAIL: update_image2()/set_lines() before show()");
+            return 1;
+        }
+
+    g_window->show();
+
+    // The first draw() creates the GL contexts, so I can print the GL info only
+    // after it. I also can't set the pan/zoom until then
+    if(!selftest_render_all())
+    {
+        MSG("FAIL: the window never drew");
+        return 1;
+    }
+    if(double_buffered)
+    {
+        g_gl_widgets[0]->make_current();
+        selftest_print_gl_info();
+    }
+
+    // Now that the contexts exist, reconfigure each widget for its case. These
+    // calls are applied immediately
+    const double c = (SELFTEST_IMAGE_N-1)/2.;
+    for(int i=0; i<4; i++)
+    {
+        const selftest_frame_t frame = g_selftest_cases[i].frame;
+        const bool flip = (frame == FRAME_FLIPPED);
+        if(!g_gl_widgets[i]->update_image2(0, flip,flip, NULL, (const char*)image,
+                                           SELFTEST_IMAGE_N,SELFTEST_IMAGE_N, 24, 0) ||
+           !(frame == FRAME_NORMAL ?
+             g_gl_widgets[i]->set_lines(&line, 1) :
+             g_gl_widgets[i]->set_lines(NULL,  0)) ||
+           !(frame == FRAME_ZOOMED ?
+             g_gl_widgets[i]->set_panzoom((SELFTEST_IMAGE_N/2-1)/2., (SELFTEST_IMAGE_N/2-1)/2.,
+                                          SELFTEST_IMAGE_N/2) :
+             g_gl_widgets[i]->set_panzoom(c,c, SELFTEST_IMAGE_N)))
+        {
+            MSG("FAIL: setting up '%s'", g_selftest_cases[i].name);
+            return 1;
+        }
+    }
+
+    if(!selftest_render_all())
+    {
+        MSG("FAIL: the widgets never redrew");
+        return 1;
+    }
+
+    int N = 0;
+    for(int i=0; i<4; i++)
+    {
+        Fl_Gl_Image_Widget_Derived* w = g_gl_widgets[i];
+        if(w->selftest_rgb == NULL)
+        {
+            fprintf(stderr, "FAIL: no frame was captured for '%s'\n",
+                    g_selftest_cases[i].name);
+            N++;
+            continue;
+        }
+        N += selftest_check_frame(w->selftest_rgb, w->selftest_w, w->selftest_h,
+                                  g_selftest_cases[i].frame,
+                                  g_selftest_cases[i].name);
+        N += w->selftest_gl_errors;
+    }
+
+    // The coordinate-mapping functions should agree with what was rendered: in
+    // the zoomed widget the center of the top-left quadrant is at the viewport
+    // center
+    {
+        Fl_Gl_Image_Widget_Derived* w = g_gl_widgets[2];
+        double x,y;
+        if(!w->map_pixel_viewport_from_image(&x,&y,
+                                             (SELFTEST_IMAGE_N/2-1)/2.,
+                                             (SELFTEST_IMAGE_N/2-1)/2.) ||
+           fabs(x - (w->pixel_w()-1)/2.) > 1 ||
+           fabs(y - (w->pixel_h()-1)/2.) > 1)
+        {
+            fprintf(stderr,
+                    "FAIL: map_pixel_viewport_from_image() gave (%f,%f); expected the viewport center\n",
+                    x,y);
+            N++;
+        }
+    }
+
+    for(Fl_Gl_Image_Widget_Derived* w : g_gl_widgets)
+        free(w->selftest_rgb);
+    g_window->hide();
+    delete g_window;
+    return N;
+}
+
+static
+int run_selftest(void)
+{
+    int N = 0;
+
+    // The widget is double-buffered by default, but the library has a
+    // single-buffered mode as a workaround for some drivers. Test both
+    N += selftest_run(true);
+    N += selftest_run(false);
+
+    if(N)
+    {
+        fprintf(stderr, "FLTK self-test FAILED: %d failed checks\n", N);
+        return 1;
+    }
+    printf("FLTK self-test passed\n");
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if(argc == 2 && 0 == strcmp(argv[1], "--check"))
+        return run_selftest();
+
+    if(argc != 5)
+    {
+        MSG("ERROR: Need 4 images on the commandline, or --check to run the self-test");
+        return 1;
+    }
+
+    g_images = (const char*const*)&argv[1];
+
+    Fl::lock();
+
+    make_window(true);
     g_window->show();
 
     Fl::add_timeout(1.0, timer_callback);

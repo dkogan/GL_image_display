@@ -66,6 +66,22 @@ CXXFLAGS += $(CXXFLAGS_FLTK)
 GL_image_display-test-fltk: $(LIB_TARGET_SO_FULL_FLTK)
 GL_image_display-test-fltk: LDLIBS += -lfltk_gl -lfltk
 
+############### Self-tests ############
+# These render known images into real windows on the real graphics hardware,
+# read the framebuffer back, and check pixel values. They need a working
+# display, so they're not an AUTOMATED test. Run "make test" to check on your
+# hardware
+.PHONY: test
+test: \
+  GL_image_display-test-glut \
+  GL_image_display-test-fltk \
+  Fl_Gl_Image_Widget.py \
+  _Fl_Gl_Image_Widget$(PY_EXT_SUFFIX)
+	./GL_image_display-test-glut --check && \
+	./GL_image_display-test-fltk --check && \
+	python3 GL_image_display-test-fltk.py --check && \
+	echo "All self-tests passed"
+
 ############### FLTK widget Python wrapper ############
 install all: Fl_Gl_Image_Widget.py _Fl_Gl_Image_Widget$(PY_EXT_SUFFIX)
 %.py %_pywrap.h %_pywrap.cc: %.i
@@ -107,7 +123,9 @@ DIST_BIN := ""
 DIST_DOC := \
   GL_image_display-test-fltk.cc \
   GL_image_display-test-fltk.py \
-  GL_image_display-test-glut.c
+  GL_image_display-test-glut.c \
+  selftest.h \
+  selftest.py
 
 
 include $(MRBUILD_MK)/Makefile.common.footer
